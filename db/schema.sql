@@ -84,8 +84,12 @@ CREATE TABLE IF NOT EXISTS docs (
   staged_status     VARCHAR(20)     NULL,
   staged_hash       CHAR(64)        NULL,
   staged_size       INT UNSIGNED    NULL,
+  -- Chapters (Phase 13): the parent's slug and the position among its chapters.
+  parent_slug       VARCHAR(80)     NULL,
+  chapter_order     INT UNSIGNED    NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_docs_slug (slug),
+  KEY idx_docs_parent (parent_slug, chapter_order),
   KEY idx_docs_attention (attention),
   KEY idx_docs_staged (staged_at),
   KEY idx_docs_status (status),
@@ -368,4 +372,4 @@ CREATE TABLE IF NOT EXISTS doc_vectors (
   CONSTRAINT fk_doc_vectors_doc FOREIGN KEY (doc_id) REFERENCES docs (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO schema_migrations (version) VALUES ('000_schema_migrations'), ('001_admin'), ('002_documents'), ('003_categories'), ('004_search'), ('005_links'), ('006_ai'), ('007_review'), ('008_replace'), ('009_bulk_edit'), ('010_operations'), ('011_vectors'), ('012_vector_index');
+INSERT IGNORE INTO schema_migrations (version) VALUES ('000_schema_migrations'), ('001_admin'), ('002_documents'), ('003_categories'), ('004_search'), ('005_links'), ('006_ai'), ('007_review'), ('008_replace'), ('009_bulk_edit'), ('010_operations'), ('011_vectors'), ('012_vector_index'), ('013_chapters');

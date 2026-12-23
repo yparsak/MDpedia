@@ -95,6 +95,20 @@ bulk edit over the category `math`. They assume a tree with `math/calculus` and 
 `scripts/mock-ai-server.js` (`make mock-ai`) is a stand-in provider for the checks that need a result the AI
 would not reliably give: altered text, a failed self-check, a slow batch. See the comments at the top of the script.
 
+## Chapters (`50-chapters/`)
+
+Upload the three files in any order and publish all of them (or bulk import the folder).
+
+| File | What it proves |
+|---|---|
+| `00-rag.md` | The parent, `rag-guide`. Readers see it on the home page; its page lists the chapters. |
+| `01-chunking.md` | `parent: rag-guide`, `order: 2`. Not on the home page for readers. Comes second. |
+| `02-embeddings.md` | `parent: rag-guide`, `order: 1`. Comes first, even though it is uploaded last. |
+
+Log in as admin and open the home page: all three are listed, the chapters marked "chapter of RAG Guide".
+Log out and reload: only RAG Guide is listed. Unpublish RAG Guide and the chapters appear again.
+Search for "chunking" and the chapter is found either way.
+
 ## Not generated yet
 
 The Phase 4 test set grows with your content: the example file holds a handful of queries against

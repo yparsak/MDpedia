@@ -145,6 +145,53 @@
   <p class="field-note">There are no categories to add. <a href="/admin/categories">Create some first</a>.</p>
 <% } %>
 
+<h2>Chapters</h2>
+<% if (chapterInfo.parent) { %>
+  <p>
+    Chapter of
+    <% if (chapterInfo.parent.id) { %><a href="/admin/docs/<%= chapterInfo.parent.id %>"><%= chapterInfo.parent.title %></a> (<code><%= chapterInfo.parent.slug %></code>)<% } else { %><code><%= chapterInfo.parent.slug %></code><% } %>
+    <% if (doc.chapterOrder !== null) { %>, number <%= doc.chapterOrder %><% } %>.
+  </p>
+  <% if (chapterInfo.parent.state === 'ok') { %>
+    <p class="field-note">Readers do not see this document in the home and category lists, only its parent. It is still found by search and links.</p>
+  <% } else { %>
+    <p class="notice notice-warn">
+      <% if (chapterInfo.parent.state === 'missing') { %>No document has the slug <code><%= chapterInfo.parent.slug %></code> (yet).
+      <% } else if (chapterInfo.parent.state === 'unpublished') { %>The parent is not published.
+      <% } else { %>The parent is itself a chapter, and only two levels are supported.<% } %>
+      Until that is fixed, readers see this document in the lists as usual.
+    </p>
+  <% } %>
+<% } else if (chapterInfo.chapters.length === 0) { %>
+  <p class="muted">Not a chapter, and has no chapters.</p>
+<% } %>
+
+<% if (chapterInfo.chapters.length > 0) { %>
+  <p>This document is the parent of <%= chapterInfo.chapters.length %> chapter<%= chapterInfo.chapters.length === 1 ? '' : 's' %>, in reading order. Readers see them on its page.</p>
+  <ol>
+    <% chapterInfo.chapters.forEach(function (c) { %>
+      <li>
+        <a href="/admin/docs/<%= c.id %>"><%= c.title %></a>
+        <% if (c.order !== null) { %><span class="muted">(number <%= c.order %>)</span><% } %>
+        <% if (!c.published) { %><span class="badge badge-unpublished">not published</span><% } %>
+      </li>
+    <% }) %>
+  </ol>
+<% } else { %>
+  <form class="form form-wide" method="post" action="/admin/docs/<%= doc.id %>/parent" autocomplete="off">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label for="parent">Parent document (slug)</label>
+    <input id="parent" name="parent" type="text" value="<%= parentValue %>" maxlength="200">
+    <label for="chapter_order">Chapter number</label>
+    <input id="chapter_order" name="order" type="text" inputmode="numeric" value="<%= orderValue %>" maxlength="6">
+    <p class="field-note">
+      Leave the parent empty to make this a normal document. The parent must exist and must not be a chapter itself (two levels only).
+      Chapters are listed on the parent's page by number, then by title; without a number they come last.
+    </p>
+    <button type="submit">Save chapter settings</button>
+  </form>
+<% } %>
+
 <h2>Title</h2>
 <form class="form form-wide" method="post" action="/admin/docs/<%= doc.id %>/title" autocomplete="off">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">

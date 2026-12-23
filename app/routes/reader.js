@@ -9,10 +9,12 @@ import {
   pathLabel,
   publishedSubtreeCounts,
 } from '../services/categories.js';
+import { getParent, listChapters } from '../services/chapters.js';
 import { getDocCategoryIds, listPublishedInCategory } from '../services/doc-categories.js';
 import { docLinks } from '../services/doc-links.js';
 import { getPublishedById, getPublishedBySlug, listPublished } from '../services/docs.js';
 import { pageCount, parsePage } from '../services/pagination.js';
+import { COOKIE_NAME, loadSession, parseCookies } from '../services/sessions.js';
 import { getBacklinks } from '../services/wiki-links.js';
 
 const HOME_PAGE_SIZE = 50;
@@ -21,12 +23,27 @@ const HOME_PAGE_SIZE = 50;
 // unknown or not even a valid address gets the one generic 404, so a reader
 // cannot probe which ids or slugs exist. The same goes for a
 // category with no published doc anywhere under it.
-export function readerRouter({ pool }) {
+//
+// The browse lists (home, category pages) leave out a chapter whose parent is
+// published, so a document with many chapters shows as one entry. A logged-in
+// admin sees every document there, with the chapters marked. Nothing else
+// differs by role: the chapters are still served, searchable and linkable.
+export function readerRouter({ pool, config }) {
   const router = Router();
 
   // Revalidate on every request, so an unpublished doc disappears immediately.
   const revalidate = (req, res, next) => {
     res.set('Cache-Control', 'no-cache');
+    next();
+  };
+
+  // Whether the request carries a live admin session. Only the list pages ask, and
+  // it sets nothing for the templates but the flag: the reader header stays as it is.
+  // The answer depends on the cookie, so a shared cache must not mix the two.
+  const readerRole = async (req, res, next) => {
+    const session = await loadSession(pool, config, parseCookies(req.headers.cookie)[COOKIE_NAME]);
+    req.isAdmin = session !== null;
+    res.vary('Cookie');
     next();
   };
 
@@ -40,6 +57,29 @@ export function readerRouter({ pool }) {
   };
 
   const crumbsFor = (node) => [{ name: 'Home', url: '/' }, ...chainOf(node).map((n) => ({ name: n.name, url: categoryUrl(n) }))];
+
+  // { partOf, chapters } for the doc page. A parent lists its published chapters in order. A
+  // chapter names its parent, with the previous and next chapter, but only while the parent is
+  // published and is not a chapter itself: the same rule that hides it from the lists.
+  async function chapterContext(tree, doc) {
+    const parent = await getParent(pool, doc);
+    if (!parent) return { partOf: null, chapters: await docLinks(pool, tree, await listChapters(pool, doc)) };
+
+    const siblings = await listChapters(pool, parent);
+    const at = siblings.findIndex((s) => s.id === doc.id);
+    const previous = at > 0 ? siblings[at - 1] : null;
+    const next = at >= 0 ? (siblings[at + 1] ?? null) : null;
+    const links = new Map((await docLinks(pool, tree, [parent, previous, next].filter(Boolean))).map((l) => [l.id, l]));
+    return {
+      partOf: {
+        title: parent.title,
+        url: links.get(parent.id).url,
+        previous: previous ? links.get(previous.id) : null,
+        next: next ? links.get(next.id) : null,
+      },
+      chapters: [],
+    };
+  }
 
   // Shows the doc when requestedPath is its current path. A stale or wrong path
   // gets a 301 to the current one; null (the /doc?id= permalink) always redirects.
@@ -55,18 +95,24 @@ export function readerRouter({ pool }) {
       doc: { title: doc.title, html: doc.html, updatedAt: doc.updated_at },
       crumbs: categories[0] ? crumbsFor(categories[0]) : [],
       alsoIn: categories.slice(1).map((n) => ({ label: pathLabel(n), url: categoryUrl(n) })),
+      ...(await chapterContext(tree, doc)),
       backlinks: await docLinks(pool, tree, await getBacklinks(pool, doc)),
       styles: ['/vendor/katex/katex.min.css', '/css/doc.css'],
     });
   }
 
-  router.get('/', revalidate, async (req, res) => {
+  router.get('/', revalidate, readerRole, async (req, res) => {
     const page = parsePage(req.query.page);
-    const { total, rows } = await listPublished(pool, { limit: HOME_PAGE_SIZE, offset: (page - 1) * HOME_PAGE_SIZE });
+    const { total, rows } = await listPublished(pool, {
+      limit: HOME_PAGE_SIZE,
+      offset: (page - 1) * HOME_PAGE_SIZE,
+      includeChapters: req.isAdmin,
+    });
     const tree = await loadTree(pool);
     const counts = await publishedSubtreeCounts(pool, tree);
     res.render('home', {
       title: 'Home',
+      adminView: req.isAdmin,
       categories: tree.roots
         .filter((n) => counts.get(n.id) > 0)
         .map((n) => ({ name: n.name, url: categoryUrl(n), count: counts.get(n.id) })),
@@ -99,7 +145,7 @@ export function readerRouter({ pool }) {
 
   // Folder-style browsing: the direct subcategories with the
   // published count of their whole subtree, then the docs filed directly here.
-  router.get('/category/*path', revalidate, async (req, res) => {
+  router.get('/category/*path', revalidate, readerRole, async (req, res) => {
     const tree = await loadTree(pool);
     const node = findByPath(tree, req.params.path.map((segment) => segment.toLowerCase()));
     const counts = node ? await publishedSubtreeCounts(pool, tree) : null;
@@ -109,10 +155,12 @@ export function readerRouter({ pool }) {
     const { total, rows } = await listPublishedInCategory(pool, node.id, {
       limit: HOME_PAGE_SIZE,
       offset: (page - 1) * HOME_PAGE_SIZE,
+      includeChapters: req.isAdmin,
     });
     res.render('category', {
       title: node.name,
       name: node.name,
+      adminView: req.isAdmin,
       crumbs: [...crumbsFor(node).slice(0, -1), { name: node.name, url: null }],
       subcategories: node.children
         .filter((n) => counts.get(n.id) > 0)

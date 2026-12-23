@@ -4,6 +4,9 @@
 
 <article class="doc">
   <h1><%= doc.title %></h1>
+  <% if (partOf) { %>
+    <p class="muted part-of">Chapter of <a href="<%= partOf.url %>"><%= partOf.title %></a></p>
+  <% } %>
   <p class="muted doc-meta">Last updated <%= doc.updatedAt %></p>
   <% if (alsoIn.length > 0) { %>
     <p class="muted also-in">Also in:
@@ -13,7 +16,27 @@
   <div class="doc-body">
     <%- doc.html %>
   </div>
+  <% if (chapters.length > 0) { %>
+    <section class="chapters" aria-labelledby="chapters-heading">
+      <h2 id="chapters-heading">Chapters</h2>
+      <ol class="doc-list">
+        <% chapters.forEach(function (c) { %>
+          <li>
+            <a href="<%= c.url %>"><%= c.title %></a>
+            <% if (c.summary) { %><span class="doc-summary muted"><%= c.summary %></span><% } %>
+          </li>
+        <% }) %>
+      </ol>
+    </section>
+  <% } %>
 </article>
+
+<% if (partOf && (partOf.previous || partOf.next)) { %>
+  <nav class="chapter-nav" aria-label="Chapters of <%= partOf.title %>">
+    <% if (partOf.previous) { %><a rel="prev" href="<%= partOf.previous.url %>">&larr; <%= partOf.previous.title %></a><% } %>
+    <% if (partOf.next) { %><a rel="next" href="<%= partOf.next.url %>"><%= partOf.next.title %> &rarr;</a><% } %>
+  </nav>
+<% } %>
 
 <% if (backlinks.length > 0) { %>
   <section class="backlinks" aria-labelledby="backlinks-heading">

@@ -3,6 +3,7 @@
 // canonical, so a change writes the front matter `categories` list of ids first
 // and then replaces the rows, the same order docs.js uses.
 
+import { chapterOfSql, hiddenChapterSql } from './chapters.js';
 import { updateDocFile } from './docfiles.js';
 
 export const MAX_DOC_CATEGORIES = 3;
@@ -61,16 +62,21 @@ export async function setDocCategories(pool, config, doc, ids) {
   }
 }
 
-// Published docs filed directly in one category, alphabetical.
-export async function listPublishedInCategory(pool, categoryId, { limit, offset }) {
+// Published docs filed directly in one category, alphabetical. Readers do not see a
+// chapter whose parent is published, and the total follows the list so the pager
+// matches it; includeChapters (admins) lists every doc, with chapter_of as in
+// listPublished. The category's own count (categories.js) is not affected.
+export async function listPublishedInCategory(pool, categoryId, { limit, offset, includeChapters = false }) {
+  const filter = includeChapters ? '' : `AND NOT ${hiddenChapterSql('d')}`;
+  const extra = includeChapters ? `, ${chapterOfSql('d')} AS chapter_of` : '';
   const [[{ total }]] = await pool.query(
     `SELECT COUNT(*) AS total FROM doc_categories dc JOIN docs d ON d.id = dc.doc_id
-      WHERE dc.category_id = ? AND d.published = 1`,
+      WHERE dc.category_id = ? AND d.published = 1 ${filter}`,
     [categoryId],
   );
   const [rows] = await pool.query(
-    `SELECT d.id, d.slug, d.title, d.summary FROM doc_categories dc JOIN docs d ON d.id = dc.doc_id
-      WHERE dc.category_id = ? AND d.published = 1 ORDER BY d.title, d.id LIMIT ? OFFSET ?`,
+    `SELECT d.id, d.slug, d.title, d.summary${extra} FROM doc_categories dc JOIN docs d ON d.id = dc.doc_id
+      WHERE dc.category_id = ? AND d.published = 1 ${filter} ORDER BY d.title, d.id LIMIT ? OFFSET ?`,
     [categoryId, limit, offset],
   );
   return { total: Number(total), rows };

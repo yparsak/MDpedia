@@ -11,10 +11,14 @@
 
 <% if (docs.length > 0) { %>
   <h2>Documents</h2>
+  <% if (adminView) { %>
+    <p class="field-note">Admin view: every document is listed. Readers do not see the ones marked "chapter of", only their parent.</p>
+  <% } %>
   <ul class="doc-list">
     <% docs.forEach(function (d) { %>
       <li>
         <a href="<%= d.url %>"><%= d.title %></a>
+        <% if (adminView && d.chapterOf) { %><span class="badge badge-ready">chapter of <%= d.chapterOf %></span><% } %>
         <% if (d.summary) { %><span class="doc-summary muted"><%= d.summary %></span><% } %>
       </li>
     <% }) %>

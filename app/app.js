@@ -68,7 +68,7 @@ export function createApp({ config, pool, loops = null, embedder = null }) {
   );
 
   app.use(statusRouter({ pool, loops }));
-  app.use(readerRouter({ pool }));
+  app.use(readerRouter({ pool, config }));
   app.use(searchRouter({ pool, config }));
   app.use('/admin', adminRouter({ pool, config, version, embedder }));
 

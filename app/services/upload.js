@@ -16,6 +16,7 @@ import { parseFrontMatter } from './frontmatter.js';
 import { cleanLine } from './text.js';
 import { aiConfigured } from '../config.js';
 import { loadTree, pathLabel } from './categories.js';
+import { checkParent, normalizeParent } from './chapters.js';
 import { createDoc, slugTaken } from './docs.js';
 import { resolveFileCategories } from './file-categories.js';
 import { termsFromFrontMatter } from './search-terms.js';
@@ -28,7 +29,7 @@ export const TITLE_MAX = 200;
 export const SUMMARY_MAX = 600;
 
 const KNOWN_KEYS = [
-  'id', 'slug', 'title', 'published', 'categories', 'summary', 'summary_edited',
+  'id', 'slug', 'title', 'published', 'categories', 'parent', 'order', 'summary', 'summary_edited',
   'keywords', 'key_phrases', 'synonyms', 'questions', 'ai',
 ];
 
@@ -134,6 +135,18 @@ export async function ingestUpload(pool, config, { file, formTitle, formSlug, su
     if (slug === null) return slugTakenResult(baseSlug);
   }
 
+  // `parent:` names the document this one is a chapter of, and `order:` its place among the chapters.
+  // A parent that does not exist yet is accepted (it may be imported later); a self-reference or a
+  // two-level violation is refused here, while the author can still fix the file.
+  let parentSlug = null;
+  if (cleanLine(data.parent) !== '') {
+    const normalized = normalizeParent(data.parent);
+    if (normalized.error) return fail(400, normalized.error);
+    const checked = await checkParent(pool, { slug, parentSlug: normalized.slug });
+    if (!checked.ok) return fail(400, checked.error);
+    parentSlug = normalized.slug;
+  }
+
   const summary = cleanLine(data.summary).slice(0, SUMMARY_MAX) || null;
   const extraFrontMatter = Object.fromEntries(Object.entries(data).filter(([key]) => !KNOWN_KEYS.includes(key)));
   const rendered = await renderWithLinks(pool, body, title);
@@ -157,6 +170,8 @@ export async function ingestUpload(pool, config, { file, formTitle, formSlug, su
         categoryIds: fileCategories.ids,
         proposals: fileCategories.proposals,
         sizeBytes: file.buffer.length,
+        parentSlug,
+        chapterOrder: data.order ?? null,
       });
       return {
         ok: true,

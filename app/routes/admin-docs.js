@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { verifyCsrf } from '../middleware/admin-session.js';
 import { receiveUpload as receiveUploadFor } from '../middleware/receive-upload.js';
 import { recordAudit } from '../services/audit.js';
+import { ORDER_MAX, checkParent, describeChapters, normalizeParent, setDocParent } from '../services/chapters.js';
 import { MAX_DOC_CATEGORIES, checkCategoryIds, getDocCategoryIds, setDocCategories } from '../services/doc-categories.js';
 import { docPath, loadTree, pathLabel } from '../services/categories.js';
 import { DocFileError } from '../services/docfiles.js';
@@ -34,6 +35,8 @@ const NOTICES = {
   'summary-saved': { kind: 'ok', text: 'Summary saved and marked as hand-edited.' },
   'summary-cleared': { kind: 'ok', text: 'Summary cleared.' },
   'categories-saved': { kind: 'ok', text: 'Categories saved. The first one is the primary category.' },
+  'parent-saved': { kind: 'ok', text: 'Chapter settings saved. Readers no longer see this document in the home and category lists while its parent is published.' },
+  'parent-cleared': { kind: 'ok', text: 'This document is no longer a chapter. Readers see it in the lists again.' },
   'keywords-saved': { kind: 'ok', text: 'Search keywords saved. Searches find them straight away.' },
   replaced: { kind: 'ok', text: 'Replaced. Readers see the new version now; categories were kept and the keywords refreshed.' },
   unchanged: { kind: 'warn', text: 'Nothing changed.' },
@@ -81,7 +84,7 @@ export function adminDocsRouter({ pool, config, needAdmin }) {
       scripts: ['/js/upload.js'],
     });
 
-  const renderDetail = async (res, status, doc, { errors = [], notice = null, titleValue, summaryValue, termsValue } = {}) => {
+  const renderDetail = async (res, status, doc, { errors = [], notice = null, titleValue, summaryValue, termsValue, parentValue, orderValue } = {}) => {
     const tree = await loadTree(pool);
     const categoryIds = await getDocCategoryIds(pool, doc.id);
     const assigned = categoryIds.map((id) => tree.byId.get(id)).filter(Boolean);
@@ -100,6 +103,9 @@ export function adminDocsRouter({ pool, config, needAdmin }) {
         .filter((n) => !categoryIds.includes(n.id))
         .map((n) => ({ id: n.id, label: `${'\u2014 '.repeat(n.depth - 1)}${n.name}` })),
       categoryMax: MAX_DOC_CATEGORIES,
+      chapterInfo: await describeChapters(pool, doc),
+      parentValue: parentValue ?? doc.parent_slug ?? '',
+      orderValue: orderValue ?? (doc.chapter_order ?? ''),
       errors,
       notice,
       titleValue: titleValue ?? doc.title,
@@ -323,6 +329,46 @@ export function adminDocsRouter({ pool, config, needAdmin }) {
     return changeCategories(req, res, ids, `Changed the category order of "${req.doc.slug}".`);
   });
 
+  // ---------------------------------------------------------------- chapters
+
+  // Sets or clears the parent and the chapter number (front matter first). An empty
+  // parent clears both. The parent must exist here, unlike in an uploaded file.
+  router.post('/:id/parent', needAdmin, verifyCsrf, loadDoc, async (req, res) => {
+    const text = (key) => cleanLine(typeof req.body[key] === 'string' ? req.body[key] : '');
+    const parentText = text('parent');
+    const orderText = text('order');
+    const echo = { parentValue: parentText, orderValue: orderText };
+    const refuse = (...errors) => renderDetail(res, 400, req.doc, { errors, ...echo });
+
+    if (parentText === '') {
+      if (!req.doc.parent_slug) return unchanged(req, res);
+      return applyChange(req, res, {
+        action: 'doc.parent',
+        summary: `Removed "${req.doc.slug}" from its parent "${req.doc.parent_slug}".`,
+        change: () => setDocParent(pool, config, req.doc, { parentSlug: null, order: null }),
+        done: 'parent-cleared',
+      });
+    }
+
+    const normalized = normalizeParent(parentText);
+    if (normalized.error) return refuse(normalized.error);
+    let order = null;
+    if (orderText !== '') {
+      order = /^\d{1,6}$/.test(orderText) ? Number(orderText) : null;
+      if (order === null || order > ORDER_MAX) return refuse(`The chapter number must be a whole number from 0 to ${ORDER_MAX}, or empty.`);
+    }
+    const checked = await checkParent(pool, { slug: req.doc.slug, parentSlug: normalized.slug, requireExisting: true });
+    if (!checked.ok) return refuse(checked.error);
+    if (normalized.slug === req.doc.parent_slug && order === (req.doc.chapter_order ?? null)) return unchanged(req, res);
+
+    return applyChange(req, res, {
+      action: 'doc.parent',
+      summary: `Made "${req.doc.slug}" a chapter of "${normalized.slug}".`,
+      change: () => setDocParent(pool, config, req.doc, { parentSlug: normalized.slug, order }),
+      done: 'parent-saved',
+    });
+  });
+
   return router;
 }
 
@@ -332,6 +378,8 @@ function docView(d) {
     id: d.id,
     slug: d.slug,
     title: d.title,
+    parentSlug: d.parent_slug ?? '',
+    chapterOrder: d.chapter_order ?? null,
     status: d.status,
     statusLabel: STATUS_LABELS[d.status] ?? d.status,
     published: Boolean(d.published),

@@ -5,7 +5,8 @@
 import { docPath, pathLabel } from './categories.js';
 import { categoryIdsForDocs } from './doc-categories.js';
 
-// rows: { id, slug, title, summary }. tree comes from loadTree.
+// rows: { id, slug, title, summary, chapter_of? }. tree comes from loadTree.
+// chapterOf is the parent's title when an admin list shows a chapter readers do not see there.
 export async function docLinks(pool, tree, rows) {
   const categoryIds = await categoryIdsForDocs(pool, rows.map((d) => d.id));
   return rows.map((d) => {
@@ -16,6 +17,7 @@ export async function docLinks(pool, tree, rows) {
       title: d.title,
       summary: d.summary ?? '',
       categoryLabel: primary ? pathLabel(primary) : '',
+      chapterOf: d.chapter_of ?? '',
     };
   });
 }

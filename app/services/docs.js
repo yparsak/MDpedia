@@ -9,6 +9,7 @@
 // There is no delete in v1.
 
 import { bodyHash, serializeFrontMatter } from './frontmatter.js';
+import { chapterOfSql, hiddenChapterSql } from './chapters.js';
 import { createDocFile, removeDocFile, updateDocFile } from './docfiles.js';
 import { enqueueEmbedding } from './embed-queue.js';
 import { enqueueJob } from './jobs.js';
@@ -25,7 +26,7 @@ export const STATUS_LABELS = {
 };
 
 const LIST_COLUMNS =
-  'id, slug, title, status, published, summary, summary_edited, has_raw_html, size_bytes, attention, created_at, updated_at, published_at';
+  'id, slug, title, status, published, summary, summary_edited, has_raw_html, size_bytes, attention, parent_slug, chapter_order, created_at, updated_at, published_at';
 
 // ------------------------------------------------------------------ reading
 
@@ -77,11 +78,16 @@ export async function getReadyDocs(pool, ids = null) {
   return rows;
 }
 
-// Reader home page: published docs, alphabetical.
-export async function listPublished(pool, { limit, offset }) {
-  const [[{ total }]] = await pool.query('SELECT COUNT(*) AS total FROM docs WHERE published = 1');
+// Reader home page: published docs, alphabetical. A chapter whose parent is
+// published is left out for readers (see chapters.js), and the total follows the
+// list so the pager matches it. includeChapters (admins) lists every doc and adds
+// chapter_of: the parent's title for a chapter readers do not see here, else null.
+export async function listPublished(pool, { limit, offset, includeChapters = false }) {
+  const filter = includeChapters ? '' : `AND NOT ${hiddenChapterSql('d')}`;
+  const extra = includeChapters ? `, ${chapterOfSql('d')} AS chapter_of` : '';
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM docs d WHERE d.published = 1 ${filter}`);
   const [rows] = await pool.query(
-    'SELECT id, slug, title, summary FROM docs WHERE published = 1 ORDER BY title, id LIMIT ? OFFSET ?',
+    `SELECT d.id, d.slug, d.title, d.summary${extra} FROM docs d WHERE d.published = 1 ${filter} ORDER BY d.title, d.id LIMIT ? OFFSET ?`,
     [limit, offset],
   );
   return { total: Number(total), rows };
@@ -110,7 +116,10 @@ export async function countByStatus(pool) {
 export async function createDoc(
   pool,
   config,
-  { slug, title, summary, extraFrontMatter, terms = emptyTerms(), body, rendered, queue = false, categoryIds = [], proposals = [], sizeBytes = null },
+  {
+    slug, title, summary, extraFrontMatter, terms = emptyTerms(), body, rendered, queue = false, categoryIds = [], proposals = [],
+    sizeBytes = null, parentSlug = null, chapterOrder = null,
+  },
 ) {
   const hash = bodyHash(body);
   const conn = await pool.getConnection();
@@ -118,9 +127,9 @@ export async function createDoc(
   try {
     await conn.beginTransaction();
     const [result] = await conn.query(
-      `INSERT INTO docs (slug, title, status, published, summary, summary_edited, has_raw_html, body_hash, html, plain_text, size_bytes)
-       VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
-      [slug, title, queue ? 'uploaded' : 'ready', summary, summary ? 1 : 0, rendered.hasRawHtml ? 1 : 0, hash, rendered.html, rendered.plainText, sizeBytes],
+      `INSERT INTO docs (slug, title, status, published, summary, summary_edited, has_raw_html, body_hash, html, plain_text, size_bytes, parent_slug, chapter_order)
+       VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [slug, title, queue ? 'uploaded' : 'ready', summary, summary ? 1 : 0, rendered.hasRawHtml ? 1 : 0, hash, rendered.html, rendered.plainText, sizeBytes, parentSlug, parentSlug === null ? null : chapterOrder],
     );
     const id = result.insertId;
     await insertTerms(conn, id, terms);
@@ -144,6 +153,8 @@ export async function createDoc(
         title,
         published: false,
         categories: categoryIds.length > 0 ? categoryIds : undefined,
+        parent: parentSlug ?? undefined,
+        order: parentSlug !== null && chapterOrder !== null ? chapterOrder : undefined,
         summary: summary || undefined,
         summary_edited: summary ? true : undefined,
         ...termsToFrontMatter(terms),

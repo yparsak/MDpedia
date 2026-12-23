@@ -24,6 +24,10 @@ const schema = z
     // Category ids, the first is primary. Strings are tolerated (a bulk import
     // file may name categories by path, Phase 7) but only ids are ever written.
     categories: z.array(z.union([z.number().int().positive(), z.string().max(200)])).max(3).optional(),
+    // Chapters (Phase 13): the slug of the parent document, and the position among
+    // the parent's chapters. chapters.js checks the rest (two levels, no self).
+    parent: z.string().max(200).optional(),
+    order: z.number().int().min(0).max(100000).optional(),
     summary: z.string().max(5000).optional(),
     summary_edited: z.boolean().optional(),
     // Search metadata (Phase 4). Keywords are plain strings or { term, weight };
@@ -39,7 +43,7 @@ const schema = z
 
 // Written first, in this order, so the files read the same every time.
 const KEY_ORDER = [
-  'id', 'slug', 'title', 'published', 'categories', 'summary', 'summary_edited',
+  'id', 'slug', 'title', 'published', 'categories', 'parent', 'order', 'summary', 'summary_edited',
   'keywords', 'key_phrases', 'synonyms', 'questions', 'ai',
 ];
 
