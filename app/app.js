@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import { log, errorFields, requestLogger } from './logger.js';
+import { imagesRouter } from './routes/images.js';
 import { statusRouter } from './routes/status.js';
 import { adminRouter } from './routes/admin.js';
 import { readerRouter } from './routes/reader.js';
@@ -69,6 +70,7 @@ export function createApp({ config, pool, loops = null, embedder = null }) {
 
   app.use(statusRouter({ pool, loops }));
   app.use(readerRouter({ pool, config }));
+  app.use(imagesRouter({ pool, config }));
   app.use(searchRouter({ pool, config }));
   app.use('/admin', adminRouter({ pool, config, version, embedder }));
 

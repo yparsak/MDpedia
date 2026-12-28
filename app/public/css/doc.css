@@ -3,7 +3,7 @@
 
 .doc-body { overflow-wrap: anywhere; }
 .doc-body h1, .doc-body h2, .doc-body h3, .doc-body h4, .doc-body h5, .doc-body h6 { line-height: 1.25; margin: 1.6em 0 0.5em; }
-.doc-body img { max-width: 100%; }
+.doc-body img { max-width: 100%; height: auto; }
 .doc-body table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
 .doc-body th, .doc-body td { border: 1px solid var(--line); padding: 0.35rem 0.7rem; text-align: left; }
 .doc-body th { background: #f2f4f5; }

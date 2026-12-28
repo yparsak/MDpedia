@@ -45,6 +45,8 @@
     <p class="notice notice-warn">The new version contains raw HTML. It is not rendered: the markup appears as plain text.</p>
   <% } %>
 
+  <%- include('../partials/image-changes', { images: staged.images }) %>
+
   <% if (staged.terms) { %>
     <h3>Keywords: current and after the swap</h3>
     <p class="field-note">

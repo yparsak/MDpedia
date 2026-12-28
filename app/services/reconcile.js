@@ -24,6 +24,7 @@ import { recordAudit } from './audit.js';
 import { loadTree } from './categories.js';
 import { listDocFiles, readDocFileText } from './docfiles.js';
 import { enqueueEmbedding } from './embed-queue.js';
+import { replaceImageRefs } from './images.js';
 import { bodyHash, parseFrontMatter } from './frontmatter.js';
 import { cleanupStaged } from './replace.js';
 import { formatTermForm, getDocTerms, insertTerms, termsFromFrontMatter } from './search-terms.js';
@@ -119,6 +120,7 @@ async function syncDoc(pool, config, tree, doc, file) {
     if (bodyChanged) {
       await conn.query('DELETE FROM doc_links WHERE source_doc_id = ?', [doc.id]);
       await insertLinks(conn, doc.id, rendered.linkTargets);
+      await replaceImageRefs(conn, doc.id, rendered.imageIds);
     }
     if (termsChanged) {
       await conn.query('DELETE FROM doc_terms WHERE doc_id = ?', [doc.id]);

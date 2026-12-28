@@ -24,9 +24,12 @@ import {
 } from './docfiles.js';
 import { enqueueEmbedding } from './embed-queue.js';
 import { bodyHash, parseFrontMatter, serializeFrontMatter } from './frontmatter.js';
+import { compareImages } from './image-ref.js';
+import { replaceImageRefs } from './images.js';
 import { enqueueJob } from './jobs.js';
 import { insertTerms, termsFromFrontMatter } from './search-terms.js';
 import { SUMMARY_MAX, cleanLine, validateUploadFile } from './upload.js';
+import { renderMarkdown } from './markdown.js';
 import { insertLinks, renderWithLinks } from './wiki-links.js';
 
 const TERM_KEYS = ['keywords', 'key_phrases', 'synonyms', 'questions'];
@@ -97,6 +100,17 @@ export async function stageReplacement(pool, config, doc, file) {
   return { ok: true, queued };
 }
 
+// The images the live file shows. None when it cannot be read; the page says so elsewhere.
+async function liveImageIds(config, doc) {
+  try {
+    const { body } = await readDocFile(config, doc.slug);
+    return (await renderMarkdown(body, { title: doc.title })).imageIds;
+  } catch (err) {
+    if (err.code === 'ENOENT' || err instanceof DocFileError) return [];
+    throw err;
+  }
+}
+
 // What the replace page shows about the staged version: its body rendered (links
 // resolved as they stand now), its keywords and summary. Resolves to
 // { ok: true, ... } or { ok: false, reason } when the staged file is gone or unreadable.
@@ -113,6 +127,7 @@ export async function loadStaged(pool, config, doc) {
   return {
     ok: true,
     html: rendered.html,
+    images: compareImages(await liveImageIds(config, doc), rendered.imageIds),
     hasRawHtml: rendered.hasRawHtml,
     terms: termsFromFrontMatter(staged.data),
     summary: typeof staged.data.summary === 'string' ? staged.data.summary : '',
@@ -188,6 +203,7 @@ export async function approveStaged(pool, config, doc, expectedHash) {
     await insertTerms(conn, doc.id, terms);
     await conn.query('DELETE FROM doc_links WHERE source_doc_id = ?', [doc.id]);
     await insertLinks(conn, doc.id, rendered.linkTargets);
+    await replaceImageRefs(conn, doc.id, rendered.imageIds);
     await conn.commit();
   } catch (err) {
     // The new file is already live. The scan sees that the body hash differs and fixes the row.

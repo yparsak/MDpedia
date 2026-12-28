@@ -87,6 +87,11 @@ const schema = z.object({
   MAX_UPLOAD_BYTES: int('262144', 1, 104857600),
   BULK_MAX_FILES: int('100', 1, 1000),
 
+  // Images (Phase 14). IMAGES_DIR defaults to DATA_DIR/images.
+  IMAGES_DIR: absolutePath.optional(),
+  MAX_IMAGE_BYTES: int('5242880', 1, 26214400),
+  MAX_IMAGE_PIXELS: int('25000000', 1, 100000000),
+
   BULK_EDIT_MAX_DOCS: int('50', 1, 1000),
   BULK_EDIT_MAX_RETRIES: int('2', 0, 5),
   BULK_EDIT_MAX_TOKENS: int('8000', 500, 32000),
@@ -168,13 +173,19 @@ export function loadConfig(env = process.env) {
     return { ok: false, errors: ['SEARCH_WEIGHT_*: at least one search weight must be above zero'] };
   }
 
+  const imagesDir = v.IMAGES_DIR ?? path.join(v.DATA_DIR, 'images');
+  const fromDocs = path.relative(v.DOCS_DIR, imagesDir);
+  if (fromDocs === '' || (!fromDocs.startsWith('..') && !path.isAbsolute(fromDocs))) {
+    return { ok: false, errors: ['IMAGES_DIR: must be outside DOCS_DIR'] };
+  }
+
   return {
     ok: true,
     config: {
       env: v.NODE_ENV,
       server: { host: v.HOST, port: v.PORT, trustProxy: v.TRUST_PROXY },
       db: { host: v.DB_HOST, port: v.DB_PORT, name: v.DB_NAME, user: v.DB_USER, password: v.DB_PASSWORD },
-      paths: { docs: v.DOCS_DIR, staging: v.STAGING_DIR, data: v.DATA_DIR },
+      paths: { docs: v.DOCS_DIR, staging: v.STAGING_DIR, data: v.DATA_DIR, images: imagesDir },
       session: {
         secret: v.SESSION_SECRET,
         cookieSecure: v.COOKIE_SECURE,
@@ -195,6 +206,7 @@ export function loadConfig(env = process.env) {
         circuitBreakerFailures: v.AI_CIRCUIT_BREAKER_FAILURES,
       },
       uploads: { maxBytes: v.MAX_UPLOAD_BYTES, bulkMaxFiles: v.BULK_MAX_FILES },
+      images: { maxBytes: v.MAX_IMAGE_BYTES, maxPixels: v.MAX_IMAGE_PIXELS },
       bulkEdit: { maxDocs: v.BULK_EDIT_MAX_DOCS, maxRetries: v.BULK_EDIT_MAX_RETRIES, maxTokens: v.BULK_EDIT_MAX_TOKENS },
       worker: {
         pollIntervalSeconds: v.JOB_POLL_INTERVAL_SECONDS,
@@ -255,6 +267,7 @@ export function summarize(config) {
     `docs dir        ${config.paths.docs}`,
     `staging dir     ${config.paths.staging}`,
     `data dir        ${config.paths.data}`,
+    `images dir      ${config.paths.images}`,
     `sessions        idle ${config.session.idleMinutes} min, max ${config.session.maxHours} h, secure cookie: ${config.session.cookieSecure} (secret ${set(config.session.secret)})`,
     `AI provider     ${config.ai.provider}, model ${config.ai.model || '<unset>'} (key ${set(config.ai.apiKey)})`,
     `vector search  ${config.embed.enabled ? `${config.embed.provider}, model ${config.embed.model} (${config.embed.dimensions} dimensions, ${config.embed.pooling} pooling)` : 'off'}`,

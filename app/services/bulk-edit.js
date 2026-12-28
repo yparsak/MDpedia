@@ -19,8 +19,10 @@ import { DocFileError, readDocFile, readStagedFile, writeStagedFile } from './do
 import { getDocById } from './docs.js';
 import { checkBodyText } from './edit-check.js';
 import { bodyHash, serializeFrontMatter } from './frontmatter.js';
+import { compareImages } from './image-ref.js';
 import { enqueueJob } from './jobs.js';
 import { diffLines } from './line-diff.js';
+import { renderMarkdown } from './markdown.js';
 import { approveStaged, discardStaged } from './replace.js';
 
 export const INSTRUCTION_MAX = 2000;
@@ -294,12 +296,14 @@ export async function getBatchDoc(pool, batchId, docId) {
 }
 
 // What the review screen shows for one doc: the live body against the staged one, side by side.
-// Resolves to { ok: true, diff, body } or { ok: false, reason }.
+// Resolves to { ok: true, diff, body, images: { removed, added } } or { ok: false, reason }.
 export async function loadProposal(config, doc) {
   try {
     const live = await readDocFile(config, doc.slug);
     const staged = await readStagedFile(config, doc.id);
-    return { ok: true, diff: diffLines(live.body, staged.body), body: staged.body };
+    const imageIds = async (body) => (await renderMarkdown(body, { title: '' })).imageIds;
+    const images = compareImages(await imageIds(live.body), await imageIds(staged.body));
+    return { ok: true, diff: diffLines(live.body, staged.body), body: staged.body, images };
   } catch (err) {
     if (err.code === 'ENOENT') return { ok: false, reason: 'The live file or the staged file is missing.' };
     if (err instanceof DocFileError) return { ok: false, reason: err.message };
@@ -350,8 +354,10 @@ export async function retryFailed(pool, batchId) {
 
 // Approves the given rows (from getBatchDocs) with the Phase 8 swap. A row whose staged
 // version is not the one it recorded, or whose keywords are still refreshing, is skipped.
+// holdImageChanges (approving from the list) also skips a doc whose images differ, so
+// that change is only approved from its review page, where it is shown.
 // Resolves to { approved: [row], skipped: [{ row, reason }] }.
-export async function approveRows(pool, config, rows) {
+export async function approveRows(pool, config, rows, { holdImageChanges = false } = {}) {
   const approved = [];
   const skipped = [];
   for (const row of rows) {
@@ -360,6 +366,13 @@ export async function approveRows(pool, config, rows) {
       continue;
     }
     try {
+      if (holdImageChanges) {
+        const proposal = await loadProposal(config, { id: row.docId, slug: row.slug });
+        if (proposal.ok && proposal.images.removed.length + proposal.images.added.length > 0) {
+          skipped.push({ row, reason: 'it changes which images are shown; review and approve it on its own page' });
+          continue;
+        }
+      }
       const doc = await getDocById(pool, row.docId);
       const result = await approveStaged(pool, config, doc, row.proposalHash);
       if (!result.ok) {

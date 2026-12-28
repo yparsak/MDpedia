@@ -5,6 +5,7 @@
 import fs from 'node:fs/promises';
 import { aiConfigured } from '../config.js';
 import { exportCategories, EXPORT_FILE } from './categories-export.js';
+import { loadSharp } from './images.js';
 import { getStatus } from './status.js';
 
 async function checkDirectory(label, dir, neededFrom = 'Phase 2') {
@@ -52,6 +53,13 @@ export async function runSelfCheck(pool, config) {
   lines.push(docs, staging, data);
   if (docs.dev !== null && staging.dev !== null && docs.dev !== staging.dev) {
     lines.push({ level: 'warn', text: 'docs and staging are on different filesystems; the atomic rename in Phase 2 will fail' });
+  }
+
+  try {
+    await loadSharp();
+    lines.push({ level: 'ok', text: 'images: sharp loaded' });
+  } catch {
+    lines.push({ level: 'warn', text: 'images: sharp is not installed or cannot run; uploading images is refused. Run: make install' });
   }
 
   lines.push(

@@ -63,6 +63,7 @@ export function adminReplaceRouter({ pool, config, needAdmin }) {
             size: doc.staged_size,
             problem: staged && !staged.ok ? staged.reason : '',
             html: staged?.ok ? staged.html : '',
+            images: staged?.ok ? staged.images : { removed: [], added: [] },
             hasRawHtml: staged?.ok ? staged.hasRawHtml : false,
             summary: staged?.ok ? staged.summary : '',
             terms: staged?.ok ? formatTermForm(staged.terms) : null,

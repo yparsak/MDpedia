@@ -39,7 +39,7 @@ MAX_UPLOAD_BYTES_DEFAULT := 262144
 .PHONY: help env-check install start dev lint audit test test-quick \
         db-check db-shell db-dump migrate migrate-status migrate-one rollback-one \
         schema-dump seed-categories test-db-reset \
-        admin backup health smoke mock-ai samples-verify check-raw-tags clean
+        admin rerender backup health smoke mock-ai samples-verify check-raw-tags clean
 
 # ----------------------------------------------------------------------- help
 
@@ -71,6 +71,7 @@ help:
 	@echo
 	@echo "  Admin and operations"
 	@echo "    make admin             create or reset the admin password"
+	@echo "    make rerender          render every document again (once, after Phase 14)"
 	@echo "    make backup            run scripts/backup.sh"
 	@echo
 	@echo "  Checks"
@@ -221,7 +222,11 @@ test-db-reset:
 admin: env-check
 	node scripts/create-admin.js
 
-# Copies the docs, categories.yaml and a database dump to BACKUP_TARGET (the external
+# Renders every document again from its file (needed once after Phase 14).
+rerender: env-check db-dump
+	node scripts/rerender.js
+
+# Copies the docs, images, categories.yaml and a database dump to BACKUP_TARGET (the external
 # drive). Fails, and records the failure, if the drive is not mounted.
 backup:
 	bash scripts/backup.sh

@@ -372,4 +372,24 @@ CREATE TABLE IF NOT EXISTS doc_vectors (
   CONSTRAINT fk_doc_vectors_doc FOREIGN KEY (doc_id) REFERENCES docs (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO schema_migrations (version) VALUES ('000_schema_migrations'), ('001_admin'), ('002_documents'), ('003_categories'), ('004_search'), ('005_links'), ('006_ai'), ('007_review'), ('008_replace'), ('009_bulk_edit'), ('010_operations'), ('011_vectors'), ('012_vector_index'), ('013_chapters');
+-- Images (Phase 14): the uploads, and which images each doc's live version shows.
+CREATE TABLE IF NOT EXISTS images (
+  id         CHAR(32)     CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  ext        VARCHAR(4)   NOT NULL,
+  width      INT UNSIGNED NOT NULL,
+  height     INT UNSIGNED NOT NULL,
+  bytes      INT UNSIGNED NOT NULL,
+  created_by VARCHAR(64)  NOT NULL,
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS doc_images (
+  doc_id   INT UNSIGNED NOT NULL,
+  image_id CHAR(32)     CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (doc_id, image_id),
+  KEY idx_doc_images_image (image_id),
+  CONSTRAINT fk_doc_images_doc FOREIGN KEY (doc_id) REFERENCES docs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO schema_migrations (version) VALUES ('000_schema_migrations'), ('001_admin'), ('002_documents'), ('003_categories'), ('004_search'), ('005_links'), ('006_ai'), ('007_review'), ('008_replace'), ('009_bulk_edit'), ('010_operations'), ('011_vectors'), ('012_vector_index'), ('013_chapters'), ('014_images');

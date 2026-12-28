@@ -2,8 +2,9 @@
 # MDpedia backup. Run it by hand with the
 # external drive plugged in:   make backup     or     bash scripts/backup.sh
 #
-# Copies three things to BACKUP_TARGET/mdpedia/<YYYYMMDD-HHMMSS>/ :
+# Copies four things to BACKUP_TARGET/mdpedia/<YYYYMMDD-HHMMSS>/ :
 #   docs/              the Markdown directory (DOCS_DIR): the canonical data
+#   images/            the uploaded images (IMAGES_DIR, default DATA_DIR/images)
 #   categories.yaml    the category tree with its ids (rewritten from the database first)
 #   <db>.sql           a dump of the project database
 #
@@ -43,6 +44,7 @@ set +a
 [ -n "$cli_require_mount" ] && BACKUP_REQUIRE_MOUNT="$cli_require_mount"
 
 BACKUP_KEEP="${BACKUP_KEEP:-5}"
+IMAGES_DIR="${IMAGES_DIR:-${DATA_DIR:-}/images}"
 BACKUP_REQUIRE_MOUNT="${BACKUP_REQUIRE_MOUNT:-true}"
 
 DB_CLIENT="$(command -v mariadb 2>/dev/null || command -v mysql 2>/dev/null || echo mariadb)"
@@ -180,11 +182,22 @@ cp "$DATA_DIR/categories.yaml" "$PARTIAL/categories.yaml" || fail "copying categ
 cp "$WORK/$DUMP_NAME" "$PARTIAL/$DUMP_NAME" || fail "copying the dump failed."
 sync
 
+if [ -d "$IMAGES_DIR" ]; then
+  echo "  images ..."
+  mkdir -p "$PARTIAL/images" || fail "cannot create $PARTIAL/images."
+  cp -a "$IMAGES_DIR"/. "$PARTIAL/images"/ || fail "copying the images failed."
+fi
+sync
+
 # ----------------------------------------------------------------- verify
 
 echo "  verifying ..."
 diff -rq -- "$DOCS_DIR" "$PARTIAL/docs" > "$WORK/diff.out" 2>&1 \
   || fail "the copied documents differ from the originals (were files edited during the copy?). $(head -c 200 "$WORK/diff.out")"
+if [ -d "$IMAGES_DIR" ]; then
+  diff -rq -- "$IMAGES_DIR" "$PARTIAL/images" > "$WORK/diff.out" 2>&1 \
+    || fail "the copied images differ from the originals. $(head -c 200 "$WORK/diff.out")"
+fi
 cmp -s "$DATA_DIR/categories.yaml" "$PARTIAL/categories.yaml" || fail "the copied categories.yaml differs from the original."
 cmp -s "$WORK/$DUMP_NAME" "$PARTIAL/$DUMP_NAME" || fail "the copied dump differs from the original."
 
@@ -197,6 +210,7 @@ NOW_ISO="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "MDpedia backup $STAMP"
   echo "taken (UTC)   $NOW_ISO"
   echo "documents     $DOCS_COUNT files from $DOCS_DIR"
+  [ -d "$PARTIAL/images" ] && echo "images        $(find "$PARTIAL/images" -type f | wc -l | tr -d ' ') files from $IMAGES_DIR"
   echo "database      $DB_NAME ($DUMP_BYTES bytes)"
   echo "categories    categories.yaml"
 } > "$PARTIAL/MANIFEST.txt" || fail "cannot write the manifest."

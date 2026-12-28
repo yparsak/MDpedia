@@ -21,6 +21,7 @@ import { adminJobsRouter } from './admin-jobs.js';
 import { adminCategoriesRouter } from './admin-categories.js';
 import { adminDocsRouter } from './admin-docs.js';
 import { adminEditRouter } from './admin-edit.js';
+import { adminImagesRouter } from './admin-images.js';
 import { adminImportRouter } from './admin-import.js';
 import { adminReplaceRouter } from './admin-replace.js';
 import { adminReviewRouter } from './admin-review.js';
@@ -219,6 +220,7 @@ export function adminRouter({ pool, config, version, embedder = null }) {
   // -------------------------------------------------------------- documents
 
   router.use('/docs', adminDocsRouter({ pool, config, needAdmin }));
+  router.use('/images', adminImagesRouter({ pool, config, needAdmin }));
   router.use('/replace', adminReplaceRouter({ pool, config, needAdmin }));
   router.use('/attention', adminAttentionRouter({ pool, config, needAdmin }));
 

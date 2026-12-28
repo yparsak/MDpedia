@@ -1,0 +1,8 @@
+<% if (images.removed.length > 0) { %>
+  <p class="notice notice-warn" role="alert">The new version <strong>no longer shows</strong> <%= images.removed.length %> image(s):
+    <% images.removed.forEach(function (id) { %><a href="/img/<%= id %>"><code><%= id %></code></a> <% }) %></p>
+<% } %>
+<% if (images.added.length > 0) { %>
+  <p class="notice notice-warn">The new version <strong>adds</strong> <%= images.added.length %> image(s), which readers can see once it is live:
+    <% images.added.forEach(function (id) { %><a href="/img/<%= id %>"><code><%= id %></code></a> <% }) %></p>
+<% } %>

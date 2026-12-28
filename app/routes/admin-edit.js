@@ -192,7 +192,7 @@ export function adminEditRouter({ pool, config, needAdmin }) {
     const rows = (await getBatchDocs(pool, req.batch.id)).filter((r) => (req.body.mode === 'ready' ? r.status === 'ready' : chosen.has(r.docId)));
     if (rows.length === 0) return res.redirect(303, `/admin/edit/${req.batch.id}?msg=none-selected`);
 
-    const { approved, skipped } = await approveRows(pool, config, rows);
+    const { approved, skipped } = await approveRows(pool, config, rows, { holdImageChanges: true });
     for (const row of approved) {
       await audit(req, 'doc.edit_approve', `Approved the bulk edit of "${row.slug}" (batch ${req.batch.id}). The new version is live.`, { targetType: 'doc', targetId: row.docId });
     }
@@ -221,6 +221,7 @@ export function adminEditRouter({ pool, config, needAdmin }) {
       row,
       problem: proposal && !proposal.ok ? proposal.reason : '',
       diff: proposal?.ok ? proposal.diff : null,
+      images: proposal?.ok ? proposal.images : { removed: [], added: [] },
       bodyValue: text ?? (proposal?.ok ? proposal.body : ''),
     });
   }

@@ -48,6 +48,7 @@ Also: no port-forward to the Pi on the router, and UPnP off. If `PORT` changes, 
 3. Copy the new version into place (keep the old directory until the smoke test passes). Keep `.env`.
 4. `npm ci --omit=dev` (or `npm install --omit=dev` if there is no lock file).
 5. `make migrate-status`, then `make migrate`. It dumps the database to `backups/` first, then applies the pending SQL files. The app never migrates itself, and `/admin/status` says which file is missing if you forget.
+   Upgrading to the images release only: add `IMAGES_DIR` to `.env` if you do not want `DATA_DIR/images`, and run `make rerender` once after migrating. It renders existing documents again.
 6. `sudo systemctl restart wiki`, then `make health` and `systemctl status wiki`.
 7. Work down `make smoke` in the browser (about ten minutes).
 8. Problems: stop the service, restore the old directory and, if a migration ran, the dump from step 5 (section 4), then start it again.
@@ -87,6 +88,8 @@ A backup on a drive that is always plugged in shares the Pi's failure modes (sur
 **Dashboard.** "Last backup: N days ago" turns into a warning at `BACKUP_STALE_DAYS` days or more (default 7; `0` always warns). The same age is shown before bulk import, bulk approve, bulk AI edits, retrying failed AI jobs, and category changes (reorder, edit, move, delete). `/admin/maintenance` shows the details and the last failed attempt.
 
 ## 4. Restore
+
+Images: copy the backup's `images/` folder into `IMAGES_DIR` (default `DATA_DIR/images`). For the restore drill that is `/srv/MDpedia-restore/images`; set `IMAGES_DIR` to it in `.env.restore` if your `.env` names another. Without this, documents show broken images, and `/admin/images` lists the missing files.
 
 **The restore drill** (do it once before launch, and after any change to the backup): restore into a second database and a scratch directory, run a second copy of the app on another port, and compare. The live wiki is not touched.
 

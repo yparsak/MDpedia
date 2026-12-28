@@ -1,7 +1,8 @@
 // The rendering pipeline. Markdown in, sanitized
 // HTML and a plain-text copy out. Stages, in order:
-//   parse (CommonMark, GFM, math)  ->  plain text  ->  raw HTML and images made inert
-//   ->  to HTML  ->  sanitize  ->  [[wiki links]]  ->  title de-dup, heading ids,
+//   parse (CommonMark, GFM, math)  ->  plain text  ->  raw HTML and foreign images
+//   made inert
+//   ->  to HTML  ->  sanitize  ->  image check  ->  [[wiki links]]  ->  title de-dup, heading ids,
 //   table of contents, anchors  ->  KaTeX  ->  syntax highlighting.
 // The sanitizer runs before KaTeX so KaTeX's many spans and inline styles are
 // not stripped or whitelisted blindly. Do not add rehype-raw or allowDangerousHtml.
@@ -20,6 +21,7 @@ import rehypeStringify from 'rehype-stringify';
 import { visit, SKIP } from 'unist-util-visit';
 import { toString as hastToString } from 'hast-util-to-string';
 import { toString as mdastToString } from 'mdast-util-to-string';
+import { IMAGE_SRC } from './image-ref.js';
 
 const TOC_MIN_HEADINGS = 4;
 const SAFE_LINK_SCHEMES = ['http', 'https', 'mailto'];
@@ -66,6 +68,11 @@ function remarkPlainText() {
 function remarkSafeContent() {
   return (tree, file) => {
     let hasRawHtml = false;
+    // ![alt][label] takes its address from a definition; the first one wins.
+    const definitions = new Map();
+    visit(tree, 'definition', (node) => {
+      if (!definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
+    });
     visit(tree, (node, index, parent) => {
       if (node.type === 'html') {
         hasRawHtml = true;
@@ -74,9 +81,12 @@ function remarkSafeContent() {
           : { type: 'text', value: node.value };
         return SKIP;
       }
-      // Images are disabled in v1: only the alt text is shown.
+      // Only an uploaded image (/img/<id>) is shown; any other shows its alt text.
       if (node.type === 'image' || node.type === 'imageReference') {
-        parent.children[index] = { type: 'text', value: node.alt ?? '' };
+        const url = node.type === 'image' ? node.url : definitions.get(node.identifier);
+        parent.children[index] = IMAGE_SRC.test(url ?? '')
+          ? { type: 'image', url, title: null, alt: node.alt ?? '' }
+          : { type: 'text', value: node.alt ?? '' };
         return SKIP;
       }
       return undefined;
@@ -86,20 +96,43 @@ function remarkSafeContent() {
 }
 
 // Default GitHub-style schema, narrowed: links limited to http, https and mailto
-// (relative paths have no scheme and pass), no <img>, and the classes
+// (relative paths have no scheme and pass), <img> with src and alt only (see
+// rehypeImages for the address), and the classes
 // remark-math puts on its code nodes allowed through so KaTeX can find them.
 const sanitizeSchema = {
   ...defaultSchema,
-  tagNames: defaultSchema.tagNames.filter((tag) => tag !== 'img'),
   protocols: { ...defaultSchema.protocols, href: SAFE_LINK_SCHEMES },
   attributes: {
     ...defaultSchema.attributes,
+    img: ['src', 'alt'],
     code: [
       ...(defaultSchema.attributes.code ?? []),
       ['className', 'language-math', 'math-inline', 'math-display'],
     ],
   },
 };
+
+// The second check on images: whatever reached the tree, only an uploaded image
+// survives, with exactly these attributes. file.data.imageIds receives the ids,
+// for the doc_images table that decides who may be served each one.
+function rehypeImages() {
+  return (tree, file) => {
+    const ids = new Set();
+    visit(tree, 'element', (node, index, parent) => {
+      if (node.tagName !== 'img') return undefined;
+      const match = IMAGE_SRC.exec(String(node.properties?.src ?? ''));
+      const alt = String(node.properties?.alt ?? '');
+      if (!match) {
+        parent.children[index] = { type: 'text', value: alt };
+        return SKIP;
+      }
+      ids.add(match[1]);
+      node.properties = { src: match[0], alt, loading: 'lazy' };
+      return undefined;
+    });
+    file.data.imageIds = [...ids];
+  };
+}
 
 const normalizeTitle = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -242,6 +275,7 @@ const processor = unified()
   .use(remarkSafeContent)
   .use(remarkRehype)
   .use(rehypeSanitize, sanitizeSchema)
+  .use(rehypeImages)
   .use(rehypeWikiLinks)
   .use(rehypeDropDuplicateTitle)
   .use(rehypeSlug)
@@ -321,7 +355,7 @@ export function firstHeading(body) {
 
 const noLinksResolved = async () => new Map();
 
-// Resolves to { html, plainText, hasRawHtml, linkTargets }. The title is the one
+// Resolves to { html, plainText, hasRawHtml, linkTargets, imageIds }. The title is the one
 // stored for the doc, so a first H1 that repeats it is not rendered twice.
 // resolveLinks looks up [[link]] targets (see wiki-links.js); without it every
 // link is drawn as broken.
@@ -332,5 +366,6 @@ export async function renderMarkdown(body, { title, resolveLinks = noLinksResolv
     plainText: file.data.plainText ?? '',
     hasRawHtml: Boolean(file.data.hasRawHtml),
     linkTargets: file.data.linkTargets ?? [],
+    imageIds: file.data.imageIds ?? [],
   };
 }

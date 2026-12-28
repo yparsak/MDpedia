@@ -248,3 +248,9 @@ code { background: #f2f4f5; padding: 0.1em 0.35em; border-radius: 3px; }
 .drag-handle { cursor: grab; color: var(--muted); letter-spacing: -0.2em; user-select: none; }
 .drag-handle[hidden] { display: none; }
 .sortable-ghost { opacity: 0.4; }
+
+/* The Images page thumbnails. */
+.thumb {
+  max-width: 120px;
+  max-height: 90px;
+}

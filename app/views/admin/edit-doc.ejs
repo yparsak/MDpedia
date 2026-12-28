@@ -33,6 +33,7 @@
 <% } else if (problem) { %>
   <p class="notice notice-error" role="alert"><%= problem %></p>
 <% } else if (diff) { %>
+  <%- include('../partials/image-changes', { images: images }) %>
   <h2>Current version and proposal</h2>
   <p class="muted"><%= diff.added %> line<%= diff.added === 1 ? '' : 's' %> added or changed, <%= diff.removed %> removed or changed. Unchanged stretches are folded.</p>
   <table class="diff">

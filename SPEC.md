@@ -1,6 +1,6 @@
 # MDpedia technical specification
 
-This is the technical reference for MDpedia: what it is made of, how to install it, how to run and maintain it, and how it works internally. For a general introduction, see [README.md](README.md). Planned improvements (images, version history, HTTPS) are kept in the maintainer's own notes.
+This is the technical reference for MDpedia: what it is made of, how to install it, how to run and maintain it, and how it works internally. For a general introduction, see [README.md](README.md). Planned improvements (version history, HTTPS) are kept in the maintainer's own notes.
 
 Related documents:
 
@@ -68,7 +68,7 @@ Everything runs in one Node process:
 
 - Admin-only login with `scrypt` password hashing (parameters stored with each hash), a minimum length (`PASSWORD_MIN_LENGTH`), a common-password check and login rate limiting. Sessions are server-side, with idle and absolute timeouts.
 - CSRF tokens on every state-changing admin request.
-- Document HTML is rendered from Markdown and sanitized; raw HTML and `<img>` are not allowed. Templates use escaped output; every raw `<%-` must be on a reviewed allowlist (`make check-raw-tags`).
+- Document HTML is rendered from Markdown and sanitized; raw HTML is not allowed, and the only `<img>` is an uploaded image (`/img/<id>`). Templates use escaped output; every raw `<%-` must be on a reviewed allowlist (`make check-raw-tags`).
 - CSP: scripts `'self'` only, no inline script or event handlers, `frame-ancestors 'none'`.
 - Rate limits on search, page views and admin writes.
 - Audit log of admin actions. The search log stores no IP address or session.
@@ -114,6 +114,8 @@ The category tree is an adjacency list, at most three levels deep, and is mirror
 **Reader site.** `/` lists published documents and top categories. A document is at `/wiki/<category path>/<slug>`; `/doc?id=<id>` and stale paths redirect. `/category/<path>` browses like a folder. `/healthz` is the public health probe.
 
 **Search.** `GET /search?q=...`. Words match as prefixes, `"quoted phrases"` stay together, and all words are required first. If fewer than `SEARCH_PARTIAL_THRESHOLD` results come back, it falls back to any word and labels results "partial matches". Title, summary, body and the metadata fields are weighted with `SEARCH_WEIGHT_*` (0 disables a source). The FULLTEXT index needs `innodb_ft_min_token_size=2` (checked by `make db-check`). `/admin/search` shows zero-result and no-click queries; `/admin/search/eval` scores a test set (template in `db/seed/search_test_set.example.json`).
+
+**Images.** The admin uploads PNG, JPEG, WebP or GIF at `/admin/images` and pastes `![description](/img/<id>)` into a document. The type is read from the bytes, and every file is re-encoded (which removes camera metadata) and stored in `IMAGES_DIR` under a random id. Remote, `data:` and relative image addresses show only their alt text. `/img/<id>` is served to readers only while a published document shows it (`doc_images`), and is never cached; admins see every image. A replacement or bulk edit that changes a document's images is flagged, and approving from the bulk edit list skips it. Images are never deleted by the app.
 
 **Wiki links.** `[[slug]]` and `[[slug|text]]` are matched against slugs, never titles. Links to missing or unpublished documents render as a marked dead span for everyone. Rendered HTML is stored, so publishing, unpublishing or retitling a document re-renders the documents that link to it (up to 200). Code spans, code blocks and Markdown links are left alone. `/admin/links` reports unresolved links.
 
@@ -298,9 +300,9 @@ To clear all documents while keeping the admin and category tree, follow [purge_
 
 - Plain HTTP unless fronted by a reverse proxy.
 - One administrator workflow; no reader accounts.
-- Text only: no images or attachments, and raw HTML is rejected.
+- No attachments other than images, no way to delete an image, and raw HTML is rejected.
 - No version history or undo; documents are archived by unpublishing, not deleted.
 - Documents over `MAX_UPLOAD_BYTES` (256 KB by default) are refused rather than split for the AI.
 - Backups are manual.
 
-Some of these, such as images, version history and HTTPS, are planned improvements.
+Some of these, such as version history and HTTPS, are planned improvements.

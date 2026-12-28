@@ -1,0 +1,62 @@
+<%- include('../partials/header') %>
+
+<h1>Images</h1>
+
+<% if (errors.length > 0) { %>
+  <div class="notice notice-error" role="alert">
+    <ul>
+      <% errors.forEach(function (e) { %><li><%= e %></li><% }) %>
+    </ul>
+  </div>
+<% } %>
+<% if (added) { %>
+  <p class="notice notice-ok">Uploaded. Paste this into a document, and replace the description: <code><%= added %></code></p>
+<% } %>
+
+<ul class="guidance">
+  <li>PNG, JPEG, WebP or GIF, up to <%= maxBytes %> bytes and <%= maxPixels %> pixels.</li>
+  <li>Camera data such as location is removed from the stored copy.</li>
+  <li>Readers see an image only while a published document shows it.</li>
+  <li><strong>An image cannot be deleted from here.</strong> Check it before you upload it.</li>
+</ul>
+
+<form class="form" method="post" action="/admin/images" enctype="multipart/form-data" autocomplete="off">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label for="file">Image file</label>
+  <input id="file" name="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" required>
+  <button type="submit">Upload</button>
+</form>
+
+<% if (report.missingFiles.length > 0) { %>
+  <p class="notice notice-error" role="alert">Files missing from the images directory (restore them from a backup): <%= report.missingFiles.join(', ') %></p>
+<% } %>
+<% if (report.unknown.length > 0) { %>
+  <div class="notice notice-warn">
+    <p>Documents that name an image which was never uploaded:</p>
+    <ul>
+      <% report.unknown.forEach(function (u) { %><li><a href="/admin/docs/<%= u.docId %>"><%= u.title %></a>: <code><%= u.imageId %></code></li><% }) %>
+    </ul>
+  </div>
+<% } %>
+
+<h2><%= total %> uploaded, <%= report.unused %> not used by any document</h2>
+
+<% if (rows.length > 0) { %>
+  <table class="log">
+    <thead><tr><th>Image</th><th>Snippet</th><th>Size</th><th>Uploaded</th><th>Documents</th></tr></thead>
+    <tbody>
+      <% rows.forEach(function (r) { %>
+        <tr>
+          <td><a href="<%= r.src %>"><img class="thumb" src="<%= r.src %>" alt="" loading="lazy"></a></td>
+          <td><code><%= r.snippet %></code></td>
+          <td><%= r.width %> × <%= r.height %>, <%= r.bytes %> bytes</td>
+          <td><%= r.createdAt %>, <%= r.createdBy %></td>
+          <td><%= r.uses %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <%- include('../partials/pager', { basePath: '/admin/images?', page: page, pages: pages }) %>
+<% } %>
+
+<%- include('../partials/footer') %>

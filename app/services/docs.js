@@ -11,6 +11,7 @@
 import { bodyHash, serializeFrontMatter } from './frontmatter.js';
 import { chapterOfSql, hiddenChapterSql } from './chapters.js';
 import { createDocFile, removeDocFile, updateDocFile } from './docfiles.js';
+import { insertImageRefs } from './images.js';
 import { enqueueEmbedding } from './embed-queue.js';
 import { enqueueJob } from './jobs.js';
 import { emptyTerms, insertTerms, termsToFrontMatter } from './search-terms.js';
@@ -134,6 +135,7 @@ export async function createDoc(
     const id = result.insertId;
     await insertTerms(conn, id, terms);
     await insertLinks(conn, id, rendered.linkTargets);
+    await insertImageRefs(conn, id, rendered.imageIds);
     if (categoryIds.length > 0) {
       await conn.query('INSERT INTO doc_categories (doc_id, category_id, position) VALUES ?', [
         categoryIds.map((categoryId, index) => [id, categoryId, index + 1]),
